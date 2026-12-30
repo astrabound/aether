@@ -5,27 +5,32 @@ import (
 	"log/slog"
 	"net/http"
 	"time"
+
+	"github.com/astrabound/aether/internal/vault"
 )
 
+// StatusProvider supplies the current vault lifecycle status.
+type StatusProvider interface {
+	Status() vault.Status
+	RequireUnsealed() error
+}
+
 // HealthResponse represents the response from GET /v1/sys/health.
-//
-// NOTE: These values are temporary placeholders for Phase 0 Milestone 0.1.
-// Actual vault lifecycle state (initialization and seal status) will be
-// implemented in Phase 1.
 type HealthResponse struct {
 	Status      string `json:"status"`
 	Initialized bool   `json:"initialized"`
 	Sealed      bool   `json:"sealed"`
 }
 
-// NewServer constructs an *http.Server with safe timeouts and registered routes.
-func NewServer(addr string, logger *slog.Logger) *http.Server {
+// NewServer constructs an *http.Server with safe timeouts, sealed-state
+// enforcement, and registered routes.
+func NewServer(addr string, logger *slog.Logger, v StatusProvider) *http.Server {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /v1/sys/health", handleHealth(logger))
+	mux.HandleFunc("GET /v1/sys/health", handleHealth(logger, v))
 
 	return &http.Server{
 		Addr:              addr,
-		Handler:           mux,
+		Handler:           SealedMiddleware(v, mux),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      15 * time.Second,
@@ -33,12 +38,39 @@ func NewServer(addr string, logger *slog.Logger) *http.Server {
 	}
 }
 
-func handleHealth(logger *slog.Logger) http.HandlerFunc {
+// SealedMiddleware enforces default-deny when the vault is sealed,
+// explicitly allowing only health/status endpoints.
+func SealedMiddleware(v StatusProvider, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && r.URL.Path == "/v1/sys/health" {
+			next.ServeHTTP(w, r)
+			return
+		}
+
+		if v == nil || v.RequireUnsealed() != nil {
+			http.Error(w, "vault is sealed", http.StatusServiceUnavailable)
+			return
+		}
+
+		next.ServeHTTP(w, r)
+	})
+}
+
+func handleHealth(logger *slog.Logger, v StatusProvider) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		resp := HealthResponse{
-			Status:      "development",
+		st := vault.Status{
+			State:       vault.StateUninitialized,
 			Initialized: false,
 			Sealed:      true,
+		}
+		if v != nil {
+			st = v.Status()
+		}
+
+		resp := HealthResponse{
+			Status:      "development",
+			Initialized: st.Initialized,
+			Sealed:      st.Sealed,
 		}
 
 		w.Header().Set("Content-Type", "application/json")
