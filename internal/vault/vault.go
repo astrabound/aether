@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/astrabound/aether/internal/audit"
 	"github.com/astrabound/aether/internal/crypto"
 	"github.com/astrabound/aether/internal/storage"
 	"github.com/hashicorp/vault/shamir"
@@ -25,10 +26,19 @@ const (
 type Vault struct {
 	mu           sync.RWMutex
 	store        storage.Store
+	auditor      audit.Service
+	pendingAudit []audit.Event
 	initialized  bool
 	meta         InitMetadata
 	rootKey      []byte
 	unsealShares [][]byte
+}
+
+// SetAuditor configures an optional audit.Service for lifecycle events.
+func (v *Vault) SetAuditor(a audit.Service) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.auditor = a
 }
 
 // New initializes a Vault instance by reading persisted initialization metadata
@@ -174,6 +184,7 @@ func (v *Vault) Initialize(ctx context.Context, cfg InitConfig) (*InitResult, er
 
 	v.initialized = true
 	v.meta = meta
+	v.recordLifecycleLocked(ctx, audit.EventVaultInitialize, "initialize", audit.OutcomeSuccess)
 	return &InitResult{Shares: shares}, nil
 }
 
@@ -217,6 +228,7 @@ func (v *Vault) Unseal(ctx context.Context, share []byte) (UnsealProgress, error
 
 	unsealKey, err := shamir.Combine(shares)
 	if err != nil {
+		v.recordLifecycleLocked(ctx, audit.EventVaultUnseal, "unseal", audit.OutcomeFailure)
 		return UnsealProgress{
 			Sealed:          true,
 			Threshold:       v.meta.SecretThreshold,
@@ -227,6 +239,7 @@ func (v *Vault) Unseal(ctx context.Context, share []byte) (UnsealProgress, error
 	defer clear(unsealKey)
 
 	if len(unsealKey) != crypto.KeySize {
+		v.recordLifecycleLocked(ctx, audit.EventVaultUnseal, "unseal", audit.OutcomeFailure)
 		return UnsealProgress{
 			Sealed:          true,
 			Threshold:       v.meta.SecretThreshold,
@@ -242,11 +255,13 @@ func (v *Vault) Unseal(ctx context.Context, share []byte) (UnsealProgress, error
 
 	env, err := crypto.UnmarshalEnvelope(rawEnv)
 	if err != nil {
+		v.recordLifecycleLocked(ctx, audit.EventVaultUnseal, "unseal", audit.OutcomeFailure)
 		return UnsealProgress{}, ErrUnsealVerificationFailed
 	}
 
 	rootKey, err := crypto.OpenEnvelope(unsealKey, env, rootKeyAAD(v.meta))
 	if err != nil {
+		v.recordLifecycleLocked(ctx, audit.EventVaultUnseal, "unseal", audit.OutcomeFailure)
 		return UnsealProgress{
 			Sealed:          true,
 			Threshold:       v.meta.SecretThreshold,
@@ -256,6 +271,8 @@ func (v *Vault) Unseal(ctx context.Context, share []byte) (UnsealProgress, error
 	}
 
 	v.rootKey = rootKey
+	v.flushPendingAuditLocked(ctx)
+	v.recordLifecycleLocked(ctx, audit.EventVaultUnseal, "unseal", audit.OutcomeSuccess)
 	return UnsealProgress{
 		Sealed:          false,
 		Threshold:       v.meta.SecretThreshold,
@@ -276,6 +293,8 @@ func (v *Vault) Seal() error {
 	if len(v.rootKey) == 0 {
 		return ErrAlreadySealed
 	}
+
+	v.recordLifecycleLocked(context.Background(), audit.EventVaultSeal, "seal", audit.OutcomeSuccess)
 
 	clear(v.rootKey)
 	v.rootKey = nil
@@ -319,4 +338,35 @@ func (v *Vault) progressLocked() UnsealProgress {
 func rootKeyAAD(meta InitMetadata) []byte {
 	return []byte(fmt.Sprintf("aether:root_key:v%d:%s:%d:%d",
 		meta.Version, meta.SealType, meta.SecretShares, meta.SecretThreshold))
+}
+
+func (v *Vault) recordLifecycleLocked(ctx context.Context, eventType, action, outcome string) {
+	if v.auditor == nil {
+		return
+	}
+	ev := audit.Event{
+		EventID:       audit.NewEventID(),
+		SchemaVersion: audit.SchemaVersion,
+		Timestamp:     time.Now().UTC(),
+		EventType:     eventType,
+		Action:        action,
+		Resource:      "vault:sys",
+		Outcome:       outcome,
+	}
+	if err := v.auditor.Record(ctx, ev); errors.Is(err, audit.ErrMissingMACKey) {
+		v.pendingAudit = append(v.pendingAudit, ev)
+	}
+}
+
+func (v *Vault) flushPendingAuditLocked(ctx context.Context) {
+	if v.auditor == nil || len(v.pendingAudit) == 0 {
+		return
+	}
+	remaining := v.pendingAudit[:0]
+	for _, ev := range v.pendingAudit {
+		if err := v.auditor.Record(ctx, ev); err != nil {
+			remaining = append(remaining, ev)
+		}
+	}
+	v.pendingAudit = remaining
 }

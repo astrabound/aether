@@ -30,6 +30,27 @@ CREATE TABLE IF NOT EXISTS entries (
 		SQL: `
 ALTER TABLE entries ADD COLUMN updated_at TEXT NOT NULL DEFAULT '';`,
 	},
+	{
+		Version: 3,
+		Name:    "create_audit_events_table",
+		SQL: `
+CREATE TABLE IF NOT EXISTS audit_events (
+	sequence       INTEGER PRIMARY KEY,
+	event_id       TEXT NOT NULL UNIQUE,
+	schema_version INTEGER NOT NULL,
+	timestamp      TEXT NOT NULL,
+	event_type     TEXT NOT NULL,
+	principal_id   TEXT NOT NULL,
+	action         TEXT NOT NULL,
+	resource       TEXT NOT NULL,
+	outcome        TEXT NOT NULL,
+	request_id     TEXT NOT NULL,
+	metadata       BLOB NOT NULL,
+	previous_mac   BLOB NOT NULL,
+	current_mac    BLOB NOT NULL,
+	mac_key_id     TEXT NOT NULL
+);`,
+	},
 }
 
 func runMigrations(ctx context.Context, db *sql.DB, migrations []Migration) error {
