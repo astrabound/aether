@@ -12,7 +12,6 @@ import (
 	"github.com/astrabound/aether/internal/audit"
 	"github.com/astrabound/aether/internal/crypto"
 	"github.com/astrabound/aether/internal/storage"
-	"github.com/hashicorp/vault/shamir"
 )
 
 const (
@@ -152,7 +151,7 @@ func (v *Vault) Initialize(ctx context.Context, cfg InitConfig) (*InitResult, er
 		return nil, fmt.Errorf("vault: marshal init metadata: %w", err)
 	}
 
-	shares, err := shamir.Split(unsealKey, cfg.SecretShares, cfg.SecretThreshold)
+	shares, err := shamirSplit(unsealKey, cfg.SecretShares, cfg.SecretThreshold)
 	if err != nil {
 		return nil, fmt.Errorf("vault: split unseal key: %w", err)
 	}
@@ -226,7 +225,7 @@ func (v *Vault) Unseal(ctx context.Context, share []byte) (UnsealProgress, error
 		}
 	}()
 
-	unsealKey, err := shamir.Combine(shares)
+	unsealKey, err := shamirCombine(shares)
 	if err != nil {
 		v.recordLifecycleLocked(ctx, audit.EventVaultUnseal, "unseal", audit.OutcomeFailure)
 		return UnsealProgress{
