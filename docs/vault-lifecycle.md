@@ -1,58 +1,44 @@
-# Vault Lifecycle & State Management (Phase 1, Milestone 1.1A)
+# Vault Lifecycle & Shamir Unseal (Phase 1, Milestones 1.1A & 1.1B)
+
+> **Notice:** Aether is **not** yet a production-ready vault.
 
 ## State Machine
 
-Aether's vault lifecycle consists of three explicit states:
-
-1. **Uninitialized:** No initialization metadata exists in storage. The vault is sealed.
-2. **Sealed:** Initialization metadata exists in storage, but no valid unseal key material is present in memory.
-3. **Unsealed:** Initialization metadata exists and valid 32-byte key material is present in memory.
+1. **Uninitialized:** No initialization metadata or encrypted root key exists in storage.
+2. **Sealed:** Initialization metadata and encrypted root key exist in storage, but no plaintext root key is in memory.
+3. **Unsealed:** The root encryption key has been decrypted and verified in memory.
 
 ### Allowed Transitions
 
 ```text
-Uninitialized --[Initialize]--> Sealed
-Sealed        --[Unseal(key)]--> Unsealed
-Unsealed      --[Seal()]-------> Sealed
+Uninitialized --[Initialize(shares, threshold)]--> Sealed
+Sealed        --[Unseal(share) x threshold]------> Unsealed
+Unsealed      --[Seal()]-------------------------> Sealed
 ```
 
-Invalid transitions (such as unsealing an uninitialized vault, initializing twice, or sealing an already sealed vault) return explicit errors (`ErrNotInitialized`, `ErrAlreadyInitialized`, `ErrAlreadySealed`, `ErrAlreadyUnsealed`).
+## Initialization Ceremony
 
-## Initialization Metadata
+1. `Initialize` validates `SecretThreshold >= 2` and `SecretThreshold <= SecretShares`.
+2. Generates a 32-byte random `unsealKey` and 32-byte random `rootKey` via `crypto/rand`.
+3. Encrypts `rootKey` with `unsealKey` using AES-256-GCM (`crypto.SealEnvelope`), binding `InitMetadata` into AAD.
+4. Splits `unsealKey` into `SecretShares` Shamir shares using `github.com/hashicorp/vault/shamir`.
+5. Atomically persists `sys/init_metadata` and `sys/root_key` inside a single storage transaction (`PutIfAbsent`).
+6. Returns the shares once; the vault remains **Sealed** until operators unseal it.
 
-On `Initialize`, Aether atomically persists non-sensitive metadata under `sys/init_metadata` using `store.PutIfAbsent`:
+## Manual Threshold Unseal
 
-```json
-{
-  "version": 1,
-  "initialized_at": "2026-12-30T12:00:00Z",
-  "key_version": 1,
-  "seal_type": "pending"
-}
-```
+- Operators submit one share at a time via `Unseal(ctx, share)`.
+- Duplicate or malformed shares are rejected immediately (`ErrDuplicateShare`, `ErrInvalidShare`).
+- Once `SecretThreshold` shares are collected, `shamir.Combine` reconstructs `unsealKey`, which is used to decrypt and authenticate `sys/root_key`.
+- Accumulated shares are **always** cleared from memory after reconstruction (success or failure).
+- Only after AES-GCM tag verification succeeds does the vault transition to `Unsealed`.
 
-No plaintext or wrapped root keys are persisted in Milestone 1.1A.
+## Key Persistence Rules
 
-## Restart Behavior
+- **Persisted:** `InitMetadata` (`sys/init_metadata`) and the encrypted `rootKey` envelope (`sys/root_key`).
+- **Never Persisted:** Plaintext `rootKey`, plaintext `unsealKey`, Shamir shares, or partial unseal submissions.
 
-- On startup (`vault.New`), Aether reads `sys/init_metadata` from storage.
-- If absent, the vault starts in `Uninitialized`.
-- If present, the vault starts in `Sealed`.
-- **Security Invariant:** Aether never persists an `unsealed` boolean. Unsealed status strictly requires valid key material in memory.
+## Recovery & Backup Considerations
 
-## Health Endpoint (`GET /v1/sys/health`)
-
-- Returns `200 OK` with JSON:
-  ```json
-  {
-    "status": "development",
-    "initialized": false,
-    "sealed": true
-  }
-  ```
-- `SealedMiddleware` enforces default-deny on protected routes, returning `503 Service Unavailable` when the vault is sealed, while explicitly allowing `GET /v1/sys/health`.
-
-## Future Integration
-
-- **Shamir Secret Sharing:** `Initialize` will generate the root key, split the unseal key into Shamir shares, and persist the wrapped root key. `Unseal` will reconstruct the key from threshold shares.
-- **KMS Auto-Unseal:** `vault.New` will optionally fetch and unwrap the root key from a configured Cloud KMS provider on startup.
+- Losing more than `SecretShares - SecretThreshold` shares permanently prevents unsealing.
+- Backups of the SQLite database contain only the encrypted `rootKey` envelope; operators must back up Shamir shares separately and offline.

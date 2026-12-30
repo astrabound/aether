@@ -47,25 +47,26 @@ uint32_be(version) || uint32_be(len(algorithm)) || algorithm || uint32_be(key_ve
 
 Both envelope metadata and the caller's AAD are authenticated by AES-GCM.
 
-## Key Hierarchy Design (Future)
+## Key Hierarchy Design (Phase 1, Milestone 1.1B)
 
 ```text
-Unseal mechanism (Shamir / KMS)
+Shamir shares (threshold >= 2)
     |
     v
-Root encryption key
+Unseal key (in-memory only during init/unseal)
     |
     v
-Key encryption key (KEK)
+Encrypted root encryption key (persisted in sys/root_key)
     |
     v
-Data encryption key (DEK)
+Root encryption key (in-memory only when unsealed)
     |
     v
-Encrypted secret
+Future data encryption keys (DEKs)
 ```
 
-In Milestone 0.3, only `GenerateKey()` (32 random bytes via `crypto/rand`) is implemented. Persistent key wrapping and unsealing will be implemented in Phase 1.
+- **Shamir Library:** Uses `github.com/hashicorp/vault/shamir` (v1.21.4), a widely reviewed GF(256) Shamir implementation.
+- **Authentication:** Shamir shares alone do not authenticate the reconstructed key; AES-256-GCM tag verification on `sys/root_key` (with `InitMetadata` bound into AAD) is required before unsealing succeeds.
 
 ## Key Versioning & Rotation Considerations
 
