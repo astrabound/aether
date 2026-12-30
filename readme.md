@@ -203,3 +203,111 @@ retried until they succeed, with repeated failures raising alerts.
   secret syncs, leak scanner, consumer-aware rotation, transit encryption.
 - **Phase 4 — Enterprise:** Built-in PKI/ACME, HSM/PKCS#11, multi-region
   replication, additional SDKs, blast-radius graph.
+
+---
+
+## Development Status & Backlog
+
+### Current Development Status
+
+Completed or implemented:
+
+- **Phase 0.1:** Server Foundation
+- **Phase 0.2:** SQLite Storage Reliability
+- **Phase 0.3:** Cryptographic Foundation
+- **Phase 1.1A:** Vault Lifecycle
+- **Phase 1.1B:** Shamir Initialization and Unseal
+- **Phase 1.6:** Cedar Authorization
+- **Phase 1.7:** Tamper-Evident Audit Logging
+- **Phase 1.8:** REST API Security Hardening
+- **Phase 1.9:** Aether CLI (`aetherctl`)
+- **Phase 1.10:** Go SDK (`pkg/client`, `pkg/policy`)
+- **Phase 1.11:** Security Hardening (implemented, review ongoing)
+
+### Pending Phase 1 Backlog
+
+#### Milestone 1.3: KV v2 Secrets Engine
+
+**Priority:** Critical
+
+- [ ] Encrypted secret storage
+- [ ] Secret versioning
+- [ ] Create/read/update operations
+- [ ] Compare-and-swap support
+- [ ] Soft deletion
+- [ ] Permanent destruction
+- [ ] Secret metadata management
+- [ ] Cedar authorization integration
+- [ ] Tamper-evident audit integration
+- [ ] Unit and integration tests
+
+#### Milestone 1.4: OIDC Authentication
+
+**Priority:** High
+
+- [ ] OIDC provider configuration
+- [ ] Authorization Code Flow with PKCE
+- [ ] ID token validation
+- [ ] Issuer and audience verification
+- [ ] Identity mapping
+- [ ] Session management
+- [ ] Token expiration and revocation handling
+- [ ] Authentication security tests
+
+#### Milestone 1.5: Kubernetes Authentication
+
+**Priority:** High for Kubernetes deployments
+
+- [ ] Kubernetes service-account authentication
+- [ ] TokenReview integration
+- [ ] Token audience validation
+- [ ] Namespace restrictions
+- [ ] Service-account restrictions
+- [ ] Workload identity mapping
+- [ ] Short-lived vault sessions
+- [ ] Kubernetes integration tests
+
+#### Milestone 1.2: KMS Auto-Unseal
+
+**Priority:** Medium
+
+- [ ] Select initial KMS provider
+- [ ] KMS key wrapping/unwrapping
+- [ ] Automatic unseal on restart
+- [ ] Provider authentication
+- [ ] KMS outage handling
+- [ ] Recovery procedures
+- [ ] Integration tests
+
+### Recommended Implementation Order
+
+1. **Milestone 1.3:** KV v2 _(keep internal until authentication, authorization,
+   and audit controls are fully integrated)_
+2. **Milestone 1.4:** OIDC Authentication
+3. **Milestone 1.5:** Kubernetes Authentication
+4. **Milestone 1.2:** KMS Auto-Unseal
+
+### Security Review & Release Blockers
+
+- [ ] Verify Shamir compatibility with previously generated HashiCorp Vault
+      shares.
+- [ ] Complete independent cryptographic review of the custom GF(2^8) Shamir
+      implementation.
+- [ ] Review timing and side-channel considerations.
+- [ ] Complete backup and restore testing.
+- [ ] Complete end-to-end security testing.
+- [ ] Review unresolved findings in
+      [docs/security-review.md](./docs/security-review.md).
+- [ ] Complete final production-readiness assessment.
+
+### Important Security Notes
+
+- The HashiCorp Vault dependency has been removed (`govulncheck ./...` reports
+  no known vulnerabilities).
+- The custom Shamir implementation passed existing unit tests, race-detector
+  tests, and fuzz testing
+  ([docs/shamir-verification.md](./docs/shamir-verification.md)); backward
+  compatibility and independent review remain pending.
+- Passing automated tests does not constitute cryptographic certification.
+- Aether is **not** yet production-ready, does **not** claim zero-knowledge
+  security, and does **not** claim FIPS certification.
