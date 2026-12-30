@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" fill="none">
+  <defs>
+    <clipPath id="prefix__b">
+      <path d="M0 0h64v128H0z" />
+    </clipPath>
+    <g id="prefix__a" stroke-width="3" stroke-linejoin="round">
+      <path d="M22 90l42-76 42 76-42-40z" />
+      <path d="M64 61l21 20-21 33-21-33z" />
+    </g>
+  </defs>
+  <use href="#prefix__a" fill="#334155" stroke="#334155" />
+  <use href="#prefix__a" fill="#475569" stroke="#475569" clip-path="url(#prefix__b)" />
+</svg>
