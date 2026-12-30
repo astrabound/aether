@@ -123,6 +123,12 @@ func (s *Store) Close() error {
 	return s.db.Close()
 }
 
+// DB returns the underlying *sql.DB for subsystems that require relational
+// table access (such as append-only audit logging) within the same database.
+func (s *Store) DB() *sql.DB {
+	return s.db
+}
+
 type sqliteTx struct {
 	mu     sync.Mutex
 	tx     *sql.Tx

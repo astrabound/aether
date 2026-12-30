@@ -6,6 +6,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/astrabound/aether/internal/audit"
 	"github.com/astrabound/aether/internal/storage"
 	"github.com/cedar-policy/cedar-go"
 )
@@ -22,10 +23,19 @@ type policySnapshot struct {
 // Engine manages Cedar policy persistence, atomic snapshot activation,
 // and concurrent authorization evaluation.
 type Engine struct {
-	mu     sync.Mutex
-	repo   *Repository
-	gate   VaultStateGate
-	active atomic.Pointer[policySnapshot]
+	mu      sync.Mutex
+	repo    *Repository
+	gate    VaultStateGate
+	auditor audit.Service
+	active  atomic.Pointer[policySnapshot]
+}
+
+// SetAuditor configures an optional audit.Service for recording authorization
+// decisions and policy mutations.
+func (e *Engine) SetAuditor(a audit.Service) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.auditor = a
 }
 
 // NewEngine constructs a policy Engine. If gate is non-nil, policy mutations
@@ -85,6 +95,16 @@ func (e *Engine) CreatePolicy(ctx context.Context, id, source string, schemaVers
 	if err := e.activateLocked(ctx); err != nil {
 		return nil, err
 	}
+	if e.auditor != nil {
+		if err := e.auditor.Record(ctx, audit.Event{
+			EventType: audit.EventPolicyCreate,
+			Action:    ActionManagePolicy,
+			Resource:  ResourcePolicy + ":" + id,
+			Outcome:   audit.OutcomeSuccess,
+		}); err != nil {
+			return nil, err
+		}
+	}
 	return rec, nil
 }
 
@@ -105,6 +125,16 @@ func (e *Engine) UpdatePolicy(ctx context.Context, id, source string, schemaVers
 	if err := e.activateLocked(ctx); err != nil {
 		return nil, err
 	}
+	if e.auditor != nil {
+		if err := e.auditor.Record(ctx, audit.Event{
+			EventType: audit.EventPolicyUpdate,
+			Action:    ActionManagePolicy,
+			Resource:  ResourcePolicy + ":" + id,
+			Outcome:   audit.OutcomeSuccess,
+		}); err != nil {
+			return nil, err
+		}
+	}
 	return rec, nil
 }
 
@@ -120,7 +150,20 @@ func (e *Engine) DeletePolicy(ctx context.Context, id string) error {
 	if err := e.repo.Delete(ctx, id); err != nil {
 		return err
 	}
-	return e.activateLocked(ctx)
+	if err := e.activateLocked(ctx); err != nil {
+		return err
+	}
+	if e.auditor != nil {
+		if err := e.auditor.Record(ctx, audit.Event{
+			EventType: audit.EventPolicyDelete,
+			Action:    ActionManagePolicy,
+			Resource:  ResourcePolicy + ":" + id,
+			Outcome:   audit.OutcomeSuccess,
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // GetPolicy retrieves a policy record by ID.
@@ -175,11 +218,34 @@ func (e *Engine) Authorize(ctx context.Context, req Request) (Decision, error) {
 	}
 
 	if decision == cedar.Allow {
+		if e.auditor != nil {
+			if err := e.auditor.Record(ctx, audit.Event{
+				EventType:   audit.EventAuthorizationAllow,
+				PrincipalID: req.Principal.Type + ":" + req.Principal.ID,
+				Action:      req.Action,
+				Resource:    req.Resource.Type + ":" + req.Resource.ID,
+				Outcome:     audit.OutcomeAllow,
+			}); err != nil {
+				return Decision{Allowed: false, Reason: "audit failure"}, err
+			}
+		}
 		return Decision{
 			Allowed:          true,
 			Reason:           "permitted",
 			MatchingPolicies: matching,
 		}, nil
+	}
+
+	if e.auditor != nil {
+		if err := e.auditor.Record(ctx, audit.Event{
+			EventType:   audit.EventAuthorizationDeny,
+			PrincipalID: req.Principal.Type + ":" + req.Principal.ID,
+			Action:      req.Action,
+			Resource:    req.Resource.Type + ":" + req.Resource.ID,
+			Outcome:     audit.OutcomeDeny,
+		}); err != nil {
+			return Decision{Allowed: false, Reason: "audit failure"}, err
+		}
 	}
 
 	return Decision{
