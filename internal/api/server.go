@@ -1,7 +1,10 @@
 package api
 
 import (
+	"crypto/tls"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"time"
@@ -22,19 +25,54 @@ type HealthResponse struct {
 	Sealed      bool   `json:"sealed"`
 }
 
-// NewServer constructs an *http.Server with safe timeouts, sealed-state
-// enforcement, and registered routes.
-func NewServer(addr string, logger *slog.Logger, v StatusProvider) *http.Server {
+// TLSConfig loads a TLS certificate/key pair and enforces TLS 1.2+ (preferring TLS 1.3).
+func TLSConfig(certFile, keyFile string) (*tls.Config, error) {
+	if certFile == "" || keyFile == "" {
+		return nil, errors.New("api: both TLS cert and key files are required")
+	}
+	cert, err := tls.LoadX509KeyPair(certFile, keyFile)
+	if err != nil {
+		return nil, fmt.Errorf("api: load TLS key pair: %w", err)
+	}
+	return &tls.Config{
+		MinVersion:   tls.VersionTLS12,
+		Certificates: []tls.Certificate{cert},
+	}, nil
+}
+
+// ServerOptions configures optional security middleware on the HTTP server.
+type ServerOptions struct {
+	TLSConfig   *tls.Config
+	RateLimiter *RateLimiter
+}
+
+// NewServer constructs a hardened *http.Server with timeouts, header limits,
+// request IDs, security headers, rate limiting, and sealed-state enforcement.
+func NewServer(addr string, logger *slog.Logger, v StatusProvider, opts ...ServerOptions) *http.Server {
+	var opt ServerOptions
+	if len(opts) > 0 {
+		opt = opts[0]
+	}
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/sys/health", handleHealth(logger, v))
 
+	var handler http.Handler = SealedMiddleware(v, mux)
+	if opt.RateLimiter != nil {
+		handler = opt.RateLimiter.Middleware(handler)
+	}
+	handler = SecurityHeadersMiddleware(opt.TLSConfig != nil, handler)
+	handler = RequestIDMiddleware(handler)
+
 	return &http.Server{
 		Addr:              addr,
-		Handler:           SealedMiddleware(v, mux),
+		Handler:           handler,
+		TLSConfig:         opt.TLSConfig,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      15 * time.Second,
 		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    64 << 10, // 64 KiB
 	}
 }
 
@@ -48,7 +86,7 @@ func SealedMiddleware(v StatusProvider, next http.Handler) http.Handler {
 		}
 
 		if v == nil || v.RequireUnsealed() != nil {
-			http.Error(w, "vault is sealed", http.StatusServiceUnavailable)
+			WriteError(w, r, http.StatusServiceUnavailable, "vault_sealed", "Vault is sealed")
 			return
 		}
 
@@ -76,7 +114,10 @@ func handleHealth(logger *slog.Logger, v StatusProvider) http.HandlerFunc {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
 		if err := json.NewEncoder(w).Encode(resp); err != nil {
-			logger.Error("failed to encode health response", slog.String("error", err.Error()))
+			logger.Error("failed to encode health response",
+				slog.String("request_id", RequestIDFromContext(r.Context())),
+				slog.String("error", err.Error()),
+			)
 		}
 	}
 }
