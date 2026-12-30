@@ -2,9 +2,9 @@
 
 ![Aether](./aether.svg)
 
-Aether is a security-first, closed-source secret management platform built with
-Go for all (individuals, small/mid-size teams, and enterprise), delivered
-self-hosted at `1.0`.
+Aether is a security-first, open-source (GPL-3.0) secret management platform
+built with Go for all (individuals, small/mid-size teams, and enterprise),
+delivered self-hosted at `1.0`.
 
 It is designed around three core principles:
 
