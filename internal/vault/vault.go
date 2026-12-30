@@ -320,6 +320,21 @@ func (v *Vault) RequireUnsealed() error {
 	return nil
 }
 
+// WithRootKey executes fn with the in-memory root key while holding a read lock,
+// returning ErrNotInitialized or ErrSealed if the vault is not unsealed.
+func (v *Vault) WithRootKey(fn func(key []byte) error) error {
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+
+	if !v.initialized {
+		return ErrNotInitialized
+	}
+	if len(v.rootKey) != crypto.KeySize {
+		return ErrSealed
+	}
+	return fn(v.rootKey)
+}
+
 func (v *Vault) progressLocked() UnsealProgress {
 	p := len(v.unsealShares)
 	rem := v.meta.SecretThreshold - p
