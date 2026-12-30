@@ -85,6 +85,9 @@ func New(cfg Config) (*Client, error) {
 		httpClient: &http.Client{
 			Timeout:   cfg.Timeout,
 			Transport: tr,
+			CheckRedirect: func(*http.Request, []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
 		},
 	}, nil
 }

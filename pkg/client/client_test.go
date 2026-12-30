@@ -51,3 +51,18 @@ func TestHealthRequestIDAndErrors(t *testing.T) {
 		t.Fatalf("unexpected result: h=%+v reqID=%q", h, reqID)
 	}
 }
+
+func TestClientDoesNotFollowRedirects(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "http://127.0.0.1:1/evil", http.StatusFound)
+	}))
+	defer srv.Close()
+
+	c, err := New(Config{Address: srv.URL, Timeout: 5 * time.Second})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	if _, _, err := c.Health(context.Background()); err == nil {
+		t.Fatal("expected error on 302 redirect instead of following it")
+	}
+}
