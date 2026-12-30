@@ -1,2 +1,22 @@
+# IDE
 .vscode/
+
+# Local files
 __sandbox__/
+
+# Go
+/bin/
+*.test
+*.out
+
+# Local databases
+*.db
+*.db-shm
+*.db-wal
+
+# Environment
+.env
+
+# Secrets and keys
+*.key
+*.pem
