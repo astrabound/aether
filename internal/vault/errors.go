@@ -23,4 +23,17 @@ var (
 
 	// ErrInvalidKeyMaterial is returned when unseal key material fails validation.
 	ErrInvalidKeyMaterial = errors.New("vault: invalid key material")
+
+	// ErrInvalidThreshold is returned when share count or threshold is invalid.
+	ErrInvalidThreshold = errors.New("vault: invalid share count or threshold")
+
+	// ErrInvalidShare is returned when a submitted Shamir share is malformed or invalid.
+	ErrInvalidShare = errors.New("vault: invalid unseal share")
+
+	// ErrDuplicateShare is returned when a submitted Shamir share was already provided.
+	ErrDuplicateShare = errors.New("vault: duplicate unseal share")
+
+	// ErrUnsealVerificationFailed is returned when reconstructed key material fails
+	// authenticated decryption of the root encryption key.
+	ErrUnsealVerificationFailed = errors.New("vault: unseal verification failed")
 )
