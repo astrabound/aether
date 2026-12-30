@@ -13,6 +13,7 @@ import (
 	"github.com/astrabound/aether/internal/api"
 	"github.com/astrabound/aether/internal/config"
 	"github.com/astrabound/aether/internal/storage/sqlite"
+	"github.com/astrabound/aether/internal/vault"
 )
 
 func main() {
@@ -36,7 +37,13 @@ func main() {
 		}
 	}()
 
-	srv := api.NewServer(cfg.Address, logger)
+	v, err := vault.New(ctx, store)
+	if err != nil {
+		logger.Error("failed to initialize vault lifecycle", slog.String("error", err.Error()))
+		os.Exit(1)
+	}
+
+	srv := api.NewServer(cfg.Address, logger, v)
 
 	errCh := make(chan error, 1)
 	go func() {
