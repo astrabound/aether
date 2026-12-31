@@ -149,3 +149,25 @@ func TestResponseSizeLimitAndCancellation(t *testing.T) {
 		t.Fatal("expected error on canceled context")
 	}
 }
+
+func TestRunInjection(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/kv/data/app/env" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(client.KVGetResponse{
+			Path:    "app/env",
+			Version: 1,
+			Data:    []byte(`{"API_KEY":"injected-val"}`),
+		})
+	}))
+	defer srv.Close()
+
+	var out, errBuf bytes.Buffer
+	code := Run(context.Background(), []string{"--addr", srv.URL, "run", "--path", "app/env", "--", "go", "version"}, &out, &errBuf)
+	if code != ExitOK {
+		t.Fatalf("expected ExitOK from run, got %d (err=%q)", code, errBuf.String())
+	}
+}

@@ -1,0 +1,32 @@
+syntax = "proto3";
+
+package aether.v1;
+
+option go_package = "github.com/astrabound/aether/gen/aether/v1;aetherv1";
+
+service AuthService {
+  rpc OIDCLogin(OIDCLoginRequest) returns (OIDCLoginResponse);
+  rpc OIDCCallback(OIDCCallbackRequest) returns (OIDCCallbackResponse);
+  rpc Logout(LogoutRequest) returns (LogoutResponse);
+}
+
+message OIDCLoginRequest {}
+
+message OIDCLoginResponse {
+  string auth_url = 1;
+  string state = 2;
+}
+
+message OIDCCallbackRequest {
+  string state = 1;
+  string code = 2;
+}
+
+message OIDCCallbackResponse {
+  string session_id = 1;
+  string expires_at = 2;
+}
+
+message LogoutRequest {}
+
+message LogoutResponse {}

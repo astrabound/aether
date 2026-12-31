@@ -41,6 +41,14 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return runStatus(ctx, cfg, stdout, stderr)
 	case "health":
 		return runHealth(ctx, cfg, stdout, stderr)
+	case "run":
+		return runInject(ctx, cfg, rest[1:], stderr)
+	case "operator":
+		return runOperator(ctx, cfg, rest[1:], stdout, stderr)
+	case "login":
+		return runLogin(ctx, cfg, stdout, stderr)
+	case "kv":
+		return runKV(ctx, cfg, rest[1:], stdout, stderr)
 	case "help", "-h", "--help":
 		printHelp(stdout)
 		return ExitOK
@@ -57,6 +65,7 @@ func printHelp(w io.Writer) {
 	fmt.Fprintln(w, "Commands:")
 	fmt.Fprintln(w, "  status    Display vault initialization and seal status")
 	fmt.Fprintln(w, "  health    Check server health")
+	fmt.Fprintln(w, "  run       Inject secrets into a child process environment")
 	fmt.Fprintln(w, "  version   Print CLI and Go version")
 	fmt.Fprintln(w, "  help      Show this help message")
 	fmt.Fprintln(w)

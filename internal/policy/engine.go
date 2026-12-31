@@ -199,7 +199,16 @@ func (e *Engine) Authorize(ctx context.Context, req Request) (Decision, error) {
 		return Decision{Allowed: false, Reason: "policy state unavailable"}, nil
 	}
 
-	cedarCtx := cedar.NewRecord(toCedarRecordMap(req.Context))
+	ns := req.Namespace
+	if ns == "" {
+		ns = "root"
+	}
+	ctxMap := toCedarRecordMap(req.Context)
+	if ctxMap == nil {
+		ctxMap = make(cedar.RecordMap, 1)
+	}
+	ctxMap[cedar.String("namespace")] = cedar.String(ns)
+	cedarCtx := cedar.NewRecord(ctxMap)
 	cedarReq := cedar.Request{
 		Principal: cedar.NewEntityUID(cedar.EntityType(Namespace+"::"+req.Principal.Type), cedar.String(req.Principal.ID)),
 		Action:    cedar.NewEntityUID(cedar.EntityType(Namespace+"::Action"), cedar.String(req.Action)),

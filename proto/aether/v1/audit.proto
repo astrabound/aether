@@ -1,0 +1,18 @@
+syntax = "proto3";
+
+package aether.v1;
+
+option go_package = "github.com/astrabound/aether/gen/aether/v1;aetherv1";
+
+service AuditService {
+  rpc VerifyChain(VerifyChainRequest) returns (VerifyChainResponse);
+}
+
+message VerifyChainRequest {}
+
+message VerifyChainResponse {
+  bool valid = 1;
+  int32 checked_records = 2;
+  uint64 last_sequence = 3;
+  bytes chain_head = 4;
+}

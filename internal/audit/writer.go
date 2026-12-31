@@ -16,6 +16,14 @@ type Manager struct {
 	repo        *Repository
 	keys        KeyProvider
 	checkpoints CheckpointStore
+	sink        Sink
+}
+
+// SetSink configures an optional external/SIEM Sink (such as JSONLSink).
+func (m *Manager) SetSink(s Sink) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.sink = s
 }
 
 // NewManager constructs an audit Manager. checkpoints may be nil if external
@@ -72,6 +80,12 @@ func (m *Manager) Record(ctx context.Context, event Event) error {
 			Timestamp: rec.Event.Timestamp.UTC().Format(time.RFC3339Nano),
 		}
 		if err := m.checkpoints.StoreCheckpoint(ctx, cp); err != nil {
+			return err
+		}
+	}
+
+	if m.sink != nil {
+		if err := m.sink.Write(ctx, rec); err != nil {
 			return err
 		}
 	}
