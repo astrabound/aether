@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/astrabound/aether/internal/audit"
+	"github.com/astrabound/aether/internal/core/namespace"
 	"github.com/astrabound/aether/internal/policy"
 )
 
@@ -19,6 +20,7 @@ type ctxKey int
 const (
 	ctxKeyRequestID ctxKey = iota
 	ctxKeyIdentity
+	ctxKeyNamespace
 )
 
 // RequestIDFromContext returns the generated request ID from ctx, if present.
@@ -38,6 +40,38 @@ func IdentityFromContext(ctx context.Context) (policy.EntityRef, bool) {
 // WithIdentity attaches a verified principal identity to ctx.
 func WithIdentity(ctx context.Context, id policy.EntityRef) context.Context {
 	return context.WithValue(ctx, ctxKeyIdentity, id)
+}
+
+// NamespaceFromContext returns the resolved tenant namespace from ctx (default "root").
+func NamespaceFromContext(ctx context.Context) string {
+	if v, ok := ctx.Value(ctxKeyNamespace).(string); ok && v != "" {
+		return v
+	}
+	return "root"
+}
+
+// NamespaceMiddleware resolves X-Aether-Namespace (defaulting to "root") and
+// verifies non-root namespaces exist and are not destroyed.
+func NamespaceMiddleware(nsMgr *namespace.Manager, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ns := r.Header.Get("X-Aether-Namespace")
+		if ns == "" {
+			ns = "root"
+		}
+		if nsMgr != nil && ns != "root" {
+			rec, err := nsMgr.Get(r.Context(), ns)
+			if err != nil {
+				WriteError(w, r, http.StatusNotFound, "namespace_not_found", "Namespace not found")
+				return
+			}
+			if rec.Destroyed {
+				WriteError(w, r, http.StatusForbidden, "namespace_destroyed", "Namespace is destroyed")
+				return
+			}
+		}
+		ctx := context.WithValue(r.Context(), ctxKeyNamespace, ns)
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
 }
 
 // RequestIDMiddleware generates a fresh 128-bit request ID for every request,
@@ -192,7 +226,9 @@ func AuthorizeMiddleware(authz policy.Authorizer, action string, resource policy
 			return
 		}
 
+		ns := NamespaceFromContext(r.Context())
 		dec, err := authz.Authorize(r.Context(), policy.Request{
+			Namespace: ns,
 			Principal: principal,
 			Action:    action,
 			Resource:  resource,

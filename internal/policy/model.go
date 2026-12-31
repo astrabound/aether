@@ -59,6 +59,7 @@ type EntityRef struct {
 
 // Request represents an authorization query.
 type Request struct {
+	Namespace string
 	Principal EntityRef
 	Action    string
 	Resource  EntityRef

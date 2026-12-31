@@ -1,0 +1,38 @@
+syntax = "proto3";
+
+package aether.v1;
+
+option go_package = "github.com/astrabound/aether/gen/aether/v1;aetherv1";
+
+service HealthService {
+  rpc HealthCheck(HealthCheckRequest) returns (HealthCheckResponse);
+  rpc SealStatus(SealStatusRequest) returns (SealStatusResponse);
+  rpc Unseal(UnsealRequest) returns (UnsealResponse);
+}
+
+message HealthCheckRequest {}
+
+message HealthCheckResponse {
+  string status = 1;
+  bool initialized = 2;
+  bool sealed = 3;
+}
+
+message SealStatusRequest {}
+
+message SealStatusResponse {
+  bool initialized = 1;
+  bool sealed = 2;
+  int32 threshold = 3;
+  int32 progress = 4;
+}
+
+message UnsealRequest {
+  bytes share = 1;
+}
+
+message UnsealResponse {
+  bool sealed = 1;
+  int32 threshold = 2;
+  int32 progress = 3;
+}

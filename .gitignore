@@ -20,3 +20,10 @@ __sandbox__/
 # Secrets and keys
 *.key
 *.pem
+
+# Builds
+dist/
+build/
+
+# Web console
+node_modules/

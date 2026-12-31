@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/astrabound/aether/internal/auth"
+	"github.com/astrabound/aether/internal/core/namespace"
 	"github.com/astrabound/aether/internal/kv"
 	"github.com/astrabound/aether/internal/vault"
 )
@@ -49,6 +50,7 @@ type ServerOptions struct {
 	RateLimiter *RateLimiter
 	OIDC        *auth.OIDCProvider
 	KV          *kv.Service
+	Namespaces  *namespace.Manager
 }
 
 // NewServer constructs a hardened *http.Server with timeouts, header limits,
@@ -74,6 +76,7 @@ func NewServer(addr string, logger *slog.Logger, v StatusProvider, opts ...Serve
 	}
 
 	var handler http.Handler = SealedMiddleware(v, mux)
+	handler = NamespaceMiddleware(opt.Namespaces, handler)
 	if opt.RateLimiter != nil {
 		handler = opt.RateLimiter.Middleware(handler)
 	}

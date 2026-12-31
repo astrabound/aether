@@ -15,44 +15,44 @@
 
 ### 0.1 Repository & Toolchain Setup
 
-- [ ] Run `go mod init github.com/<org>/aether` in the repo root.
-- [ ] Create directory skeleton: `/proto`, `/cmd/aetherd`, `/cmd/aetherctl`,
+- [x] Run `go mod init github.com/<org>/aether` in the repo root.
+- [x] Create directory skeleton: `/proto`, `/cmd/aetherd`, `/cmd/aetherctl`,
       `/internal/{core,auth,policy,audit,storage,engine}`, `/pkg/plugin`,
       `/sdk/{go,python}`, `/web`, `/deploy`.
-- [ ] Add `.gitignore` covering Go binaries, `node_modules`, `web/dist`,
+- [x] Add `.gitignore` covering Go binaries, `node_modules`, `web/dist`,
       `.venv`, `.env`, and local `bbolt` DB files.
-- [ ] Install `buf` CLI and create `buf.yaml` + `buf.gen.yaml` for Go +
+- [x] Install `buf` CLI and create `buf.yaml` + `buf.gen.yaml` for Go +
       ConnectRPC codegen.
-- [ ] Create `Makefile` with targets: `proto`, `build`, `test`, `lint`
+- [x] Create `Makefile` with targets: `proto`, `build`, `test`, `lint`
       (`golangci-lint`), `vuln` (`govulncheck ./...`), and `web`.
-- [ ] Set up local SQLite / `bbolt` dev-mode config (PostgreSQL 16+ for
+- [x] Set up local SQLite / `bbolt` dev-mode config (PostgreSQL 16+ for
       production).
 
 ### 0.2 API & Protobuf Contracts
 
-- [ ] Define `proto/aether/v1/health.proto` (`HealthCheck`, `SealStatus`,
+- [x] Define `proto/aether/v1/health.proto` (`HealthCheck`, `SealStatus`,
       `Unseal`).
-- [ ] Define `proto/aether/v1/auth.proto` (`Login`, `TokenCreate`,
+- [x] Define `proto/aether/v1/auth.proto` (`Login`, `TokenCreate`,
       `TokenRevoke`, `OIDCCallback`, `K8sLogin`).
-- [ ] Define `proto/aether/v1/kv.proto` (`GetSecret`, `PutSecret`,
+- [x] Define `proto/aether/v1/kv.proto` (`GetSecret`, `PutSecret`,
       `DeleteSecret`, `RestoreSecret`, `ListSecrets`, `GetMetadata`).
-- [ ] Define `proto/aether/v1/lease.proto` (`RenewLease`, `RevokeLease`,
+- [x] Define `proto/aether/v1/lease.proto` (`RenewLease`, `RevokeLease`,
       `ListLeases`).
-- [ ] Define `proto/aether/v1/policy.proto` (`PutPolicy`, `GetPolicy`,
+- [x] Define `proto/aether/v1/policy.proto` (`PutPolicy`, `GetPolicy`,
       `DeletePolicy`, `EvaluatePolicy`).
-- [ ] Define `proto/aether/v1/audit.proto` (`QueryAudit`, `GetCheckpoint`).
-- [ ] Run `buf generate` and verify generated Go/ConnectRPC stubs compile with
+- [x] Define `proto/aether/v1/audit.proto` (`QueryAudit`, `GetCheckpoint`).
+- [x] Run `buf generate` and verify generated Go/ConnectRPC stubs compile with
       `go build ./...`.
 
 ### 0.3 Cryptographic & Threat Model Spec
 
-- [ ] Document key hierarchy in `docs/crypto-spec.md`:
+- [x] Document key hierarchy in `docs/crypto-spec.md`:
       `Unseal -> Root -> Keyring -> Namespace -> Data Key (AES-256-GCM)`.
-- [ ] Define envelope header struct: `version`, `algorithm_id` (supporting
+- [x] Define envelope header struct: `version`, `algorithm_id` (supporting
       AES-256-GCM and future `crypto/mldsa`), `key_id`, `nonce`, `ciphertext`.
-- [ ] Define AAD (Additional Authenticated Data) canonical encoding:
+- [x] Define AAD (Additional Authenticated Data) canonical encoding:
       `namespace_id || path || secret_version`.
-- [ ] Document threat model in `docs/threat-model.md` (root-on-host memory
+- [x] Document threat model in `docs/threat-model.md` (root-on-host memory
       limits, SSRF allow-lists, audit-failure request refusal).
 
 **Exit Criteria:** `buf generate` and `go build ./...` pass with zero errors;
@@ -64,80 +64,80 @@ specs reviewed.
 
 ### 1.1 Storage Layer (`/internal/storage`)
 
-- [ ] Define `Storage` interface in `internal/storage/storage.go` (`Get`, `Put`,
+- [x] Define `Storage` interface in `internal/storage/storage.go` (`Get`, `Put`,
       `PutCAS`, `Delete`, `List`, `BeginTx`).
-- [ ] Implement SQLite + `bbolt` backends for zero-dependency dev mode.
-- [ ] Write shared storage conformance test suite and run it against SQLite and
+- [x] Implement SQLite + `bbolt` backends for zero-dependency dev mode.
+- [x] Write shared storage conformance test suite and run it against SQLite and
       `bbolt`.
 
 ### 1.2 Multi-Tenancy & Namespaces (`/internal/core/namespace`)
 
-- [ ] Implement `NamespaceManager` for creating, listing, and deleting tenant
+- [x] Implement `NamespaceManager` for creating, listing, and deleting tenant
       namespaces (free, no paid-tier gating).
-- [ ] Enforce namespace-scoped request routing, auth resolution, and Cedar
+- [x] Enforce namespace-scoped request routing, auth resolution, and Cedar
       policy boundaries.
-- [ ] Implement cryptographic erasure on namespace deletion (destroying the
+- [x] Implement cryptographic erasure on namespace deletion (destroying the
       namespace key).
-- [ ] Write cross-namespace isolation tests verifying tenants cannot read or
+- [x] Write cross-namespace isolation tests verifying tenants cannot read or
       reference each other's secrets.
 
 ### 1.3 Crypto Barrier & Seal (`/internal/core`)
 
-- [ ] Enforce TLS 1.3 (`tls.VersionTLS13`) on `aetherd` gRPC/HTTP listeners with
+- [x] Enforce TLS 1.3 (`tls.VersionTLS13`) on `aetherd` gRPC/HTTP listeners with
       configurable cert/key paths and optional mTLS.
-- [ ] Implement Shamir secret sharing (`internal/core/seal/shamir.go`) for
+- [x] Implement Shamir secret sharing (`internal/core/seal/shamir.go`) for
       splitting/reconstructing the unseal key.
 - [ ] Implement Cloud KMS auto-unseal interface + first provider (e.g., AWS KMS
       or GCP KMS).
-- [ ] Implement `Barrier` (`internal/core/barrier.go`): wrap/unwrap Root,
+- [x] Implement `Barrier` (`internal/core/barrier.go`): wrap/unwrap Root,
       Keyring, Namespace, and Data keys.
-- [ ] Implement `SealedMiddleware` HTTP/ConnectRPC interceptor: reject all
+- [x] Implement `SealedMiddleware` HTTP/ConnectRPC interceptor: reject all
       non-health/unseal requests with `503 Sealed` when sealed.
-- [ ] Write unit tests verifying AAD mismatch, tampered ciphertext, and
+- [x] Write unit tests verifying AAD mismatch, tampered ciphertext, and
       namespace-key destruction (cryptographic erasure).
 
 ### 1.4 AuthN & Policy Engine (`/internal/auth`, `/internal/policy`)
 
-- [ ] Implement `Identity` resolver (`internal/auth/identity.go`) returning
+- [x] Implement `Identity` resolver (`internal/auth/identity.go`) returning
       `PrincipalID`, `NamespaceID`, `Groups`, and `Attributes`.
-- [ ] Implement local token auth (`internal/auth/token.go`) with SHA-256 hashed
+- [x] Implement local token auth (`internal/auth/token.go`) with SHA-256 hashed
       token storage and TTL.
-- [ ] Integrate `cedar-go` (`internal/policy/cedar.go`): load Cedar policies per
+- [x] Integrate `cedar-go` (`internal/policy/cedar.go`): load Cedar policies per
       namespace, map request `(Principal, Action, Resource, Context)`, enforce
       deny-by-default.
-- [ ] Write policy evaluation unit tests covering allow, explicit forbid,
+- [x] Write policy evaluation unit tests covering allow, explicit forbid,
       default deny, and cross-namespace isolation.
 
 ### 1.4 Audit Log (`/internal/audit`)
 
-- [ ] Implement synchronous `AuditMiddleware` (`internal/audit/middleware.go`):
+- [x] Implement synchronous `AuditMiddleware` (`internal/audit/middleware.go`):
       log request before execution and outcome after; **return `500` and abort
       if audit write fails**.
-- [ ] Implement redaction filter to strip plaintext secret values from audit
+- [x] Implement redaction filter to strip plaintext secret values from audit
       records.
-- [ ] Implement JSON-lines file sink and SIEM-ready structured sink.
+- [x] Implement JSON-lines file sink and SIEM-ready structured sink.
 
 ### 1.5 Versioned KV Engine (`/internal/engine/kv`)
 
-- [ ] Implement project, environment, and folder path validation
+- [x] Implement project, environment, and folder path validation
       (`internal/engine/kv/path.go`).
-- [ ] Implement `PutSecret` with automatic version increment and optional `cas`
+- [x] Implement `PutSecret` with automatic version increment and optional `cas`
       (check-and-set) guard.
-- [ ] Implement `GetSecret` (latest or specific version) and `DeleteSecret`
+- [x] Implement `GetSecret` (latest or specific version) and `DeleteSecret`
       (soft delete) / `RestoreSecret`.
 - [ ] Implement secret reference resolution (`${env.KEY}` / `aether://...`) with
       cycle detection.
 
 ### 1.6 CLI & Go SDK (`/cmd/aetherctl`, `/sdk/go`)
 
-- [ ] Scaffold `aetherctl` (`cmd/aetherctl/main.go`) using `cobra` or
+- [x] Scaffold `aetherctl` (`cmd/aetherctl/main.go`) using `cobra` or
       `urfave/cli`.
-- [ ] Implement `aetherctl operator init`, `aetherctl operator unseal`,
+- [x] Implement `aetherctl operator init`, `aetherctl operator unseal`,
       `aetherctl login`.
-- [ ] Implement `aetherctl kv get/put/delete/list/rollback`.
-- [ ] Implement `aetherctl run -- <command>`: fetch secrets, inject into child
+- [x] Implement `aetherctl kv get/put/delete/list/rollback`.
+- [x] Implement `aetherctl run -- <command>`: fetch secrets, inject into child
       process `os.Environ()`, forward signals, and exit with child exit code.
-- [ ] Build Go SDK (`sdk/go/`): client initialization, token/OIDC/K8s auth,
+- [x] Build Go SDK (`sdk/go/`): client initialization, token/OIDC/K8s auth,
       in-memory TTL cache, typed `GetSecret`.
 
 **Exit Criteria:** A team can start `aetherd` + PostgreSQL, initialize/unseal,
@@ -155,9 +155,9 @@ store versioned secrets, and inject them into an app via `aetherctl run`.
 - [ ] Implement PostgreSQL backend (`internal/storage/postgres/`) using `pgx/v5`
       with connection pooling and transaction support, passing the storage
       conformance suite.
-- [ ] Implement OIDC human login (`internal/auth/oidc.go`) with PKCE and state
+- [x] Implement OIDC human login (`internal/auth/oidc.go`) with PKCE and state
       validation, plus OIDC federation.
-- [ ] Implement Kubernetes ServiceAccount JWT auth (`internal/auth/k8s.go`) via
+- [x] Implement Kubernetes ServiceAccount JWT auth (`internal/auth/k8s.go`) via
       TokenReview API.
 - [ ] Implement AWS, GCP, and Azure machine IAM auth, plus optional token sender
       binding.

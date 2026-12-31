@@ -28,6 +28,7 @@ type HealthResponse struct {
 type Config struct {
 	Address      string
 	CACertPath   string
+	BearerToken  string
 	Timeout      time.Duration
 	MaxBodyBytes int64
 }
@@ -35,6 +36,7 @@ type Config struct {
 // Client is a secure, context-aware HTTP client for Aether Vault.
 type Client struct {
 	baseURL      string
+	bearerToken  string
 	httpClient   *http.Client
 	maxBodyBytes int64
 }
@@ -81,6 +83,7 @@ func New(cfg Config) (*Client, error) {
 
 	return &Client{
 		baseURL:      strings.TrimRight(u.String(), "/"),
+		bearerToken:  cfg.BearerToken,
 		maxBodyBytes: maxBody,
 		httpClient: &http.Client{
 			Timeout:   cfg.Timeout,
@@ -124,4 +127,49 @@ func (c *Client) Health(ctx context.Context) (HealthResponse, string, error) {
 		return HealthResponse{}, reqID, fmt.Errorf("client: decode health response: %w", err)
 	}
 	return out, reqID, nil
+}
+
+// KVGetResponse represents the JSON payload returned by GET /v1/kv/data/{path}.
+type KVGetResponse struct {
+	Path    string `json:"path"`
+	Version uint64 `json:"version"`
+	Data    []byte `json:"data"`
+}
+
+// KVGet fetches a secret from GET /v1/kv/data/{path}.
+func (c *Client) KVGet(ctx context.Context, secretPath string, version uint64) (KVGetResponse, error) {
+	u := c.baseURL + "/v1/kv/data/" + strings.TrimLeft(secretPath, "/")
+	if version > 0 {
+		u += fmt.Sprintf("?version=%d", version)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return KVGetResponse{}, fmt.Errorf("client: build request: %w", err)
+	}
+	if c.bearerToken != "" {
+		req.Header.Set("Authorization", "Bearer "+c.bearerToken)
+	}
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return KVGetResponse{}, fmt.Errorf("client: request failed: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	body, err := io.ReadAll(io.LimitReader(resp.Body, c.maxBodyBytes+1))
+	if err != nil {
+		return KVGetResponse{}, fmt.Errorf("client: read response: %w", err)
+	}
+	if int64(len(body)) > c.maxBodyBytes {
+		return KVGetResponse{}, errors.New("client: response body exceeds size limit")
+	}
+	if resp.StatusCode != http.StatusOK {
+		return KVGetResponse{}, fmt.Errorf("client: unexpected status %d", resp.StatusCode)
+	}
+
+	var out KVGetResponse
+	if err := json.Unmarshal(body, &out); err != nil {
+		return KVGetResponse{}, fmt.Errorf("client: decode kv response: %w", err)
+	}
+	return out, nil
 }

@@ -1,0 +1,33 @@
+syntax = "proto3";
+
+package aether.v1;
+
+option go_package = "github.com/astrabound/aether/gen/aether/v1;aetherv1";
+
+service LeaseService {
+  rpc RenewLease(RenewLeaseRequest) returns (RenewLeaseResponse);
+  rpc RevokeLease(RevokeLeaseRequest) returns (RevokeLeaseResponse);
+  rpc ListLeases(ListLeasesRequest) returns (ListLeasesResponse);
+}
+
+message RenewLeaseRequest {
+  string lease_id = 1;
+  int64 increment_seconds = 2;
+}
+
+message RenewLeaseResponse {
+  string lease_id = 1;
+  int64 ttl_seconds = 2;
+}
+
+message RevokeLeaseRequest {
+  string lease_id = 1;
+}
+
+message RevokeLeaseResponse {}
+
+message ListLeasesRequest {}
+
+message ListLeasesResponse {
+  repeated string lease_ids = 1;
+}

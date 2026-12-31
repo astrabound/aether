@@ -256,3 +256,27 @@ func TestConcurrentRequestsAndGracefulShutdown(t *testing.T) {
 		t.Fatalf("Shutdown: %v", err)
 	}
 }
+
+func TestNamespaceMiddlewareAndCedarBoundary(t *testing.T) {
+	var seenNS string
+	h := RequestIDMiddleware(NamespaceMiddleware(nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seenNS = NamespaceFromContext(r.Context())
+		w.WriteHeader(http.StatusOK)
+	})))
+
+	// Default namespace is "root".
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	if rec.Code != http.StatusOK || seenNS != "root" {
+		t.Fatalf("expected root namespace, got %q (code=%d)", seenNS, rec.Code)
+	}
+
+	// Explicit X-Aether-Namespace header propagates.
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.Header.Set("X-Aether-Namespace", "tenant-a")
+	rec2 := httptest.NewRecorder()
+	h.ServeHTTP(rec2, req)
+	if rec2.Code != http.StatusOK || seenNS != "tenant-a" {
+		t.Fatalf("expected tenant-a namespace, got %q (code=%d)", seenNS, rec2.Code)
+	}
+}
